@@ -64,6 +64,28 @@ GPTinho is an AI-powered tactical assistant tailored for football coaching staff
 
 ---
 
+## Phase 2: MCP Server & Agent
+
+Architecture diagram: [`docs/architecture.md`](docs/architecture.md) · End-to-end trace of one question with verification: [`docs/end_to_end_trace.md`](docs/end_to_end_trace.md)
+
+### 1. Tools (`src/tools/`)
+| Tool | Purpose | Safeguards |
+|---|---|---|
+| `query_match_database(sql)` | Runs the agent's SQL on the StatsBomb SQLite DB | read-only connection, single `SELECT`/`WITH` only, 50-row cap, 10 s timeout, errors returned as text so the agent can retry |
+| `search_scouting_reports(query, team)` | Semantic search in ChromaDB | mandatory team pre-filter, case-insensitive team matching, lists the teams that have reports when none match |
+| `get_database_schema()` | Tables, columns and exact category values (`'Dispossessed'`, `'Ball Receipt*'`...) for the SQL prompt | — |
+| `get_matchday_context()` | Simulated date and upcoming opponent | — |
+
+**No data leakage from the future:** given a simulated matchday, the SQL tool shadows `matches` and `events` with temporary views containing only earlier matches (`main.` prefixes are rejected), and the scouting tool drops reports dated on or after the matchday.
+
+### 2. MCP server (`src/mcp_server/`)
+Exposes the four tools over the Model Context Protocol (stdio). The matchday context is fixed when the server starts (`GPTINHO_SIMULATED_DATE`, `GPTINHO_OPPONENT`); no tool lets the model change the date.
+
+### 3. Agent (`src/agent/`)
+Local SLM through Ollama (default `qwen3.5:9b`). It starts the MCP server with the matchday context, injects the context and schema into the system prompt, then loops: the model requests tools, results (or SQL errors, for self-correction) are sent back, until it answers. Max 8 LLM calls per question. Every run can be saved as a JSON trace (question → tool calls → SQL → rows → answer) for evaluation.
+
+---
+
 ## Getting Started
 
 ### Installation
@@ -79,6 +101,19 @@ python -m pytest tests/ -v
 ### Validate Golden Dataset
 ```bash
 python src/data/validate_golden_dataset.py
+```
+
+### Ask the agent (requires Ollama with `qwen3.5:9b`)
+```bash
+python -m src.agent "Which Liverpool midfielder loses the ball most often under pressure?" --team Liverpool --date 2015-11-01
+python -m src.agent "..." --team Liverpool --date 2015-11-01 --save trace.json   # save the full trace
+```
+
+### Try the MCP server tools directly
+```bash
+python -m src.mcp_server.demo_client                       # list the tools
+python -m src.mcp_server.demo_client --date 2015-11-01 sql "SELECT COUNT(*) AS n FROM matches"
+python -m src.mcp_server.demo_client scout Liverpool "build-up when pressed high"
 ```
 
 ### Re-generate Scouting PDFs and Re-index Vector DB
