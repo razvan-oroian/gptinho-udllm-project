@@ -18,7 +18,7 @@ SCOUTING_REPORTS_DATA = [
         "team": "Liverpool",
         "opponent": "Chelsea",
         "match_date": "2015-10-31",
-        "scout": "Ian Graham (Tactical Intelligence Unit)",
+        "scout": "Marcus Vance (Tactical Intelligence Unit)",
         "fixture": "Chelsea vs Liverpool - Premier League Matchday 11",
         "sections": [
             (
@@ -48,7 +48,7 @@ SCOUTING_REPORTS_DATA = [
         "team": "Leicester City",
         "opponent": "Manchester United",
         "match_date": "2015-11-28",
-        "scout": "Steve Walsh (Head of Recruitment)",
+        "scout": "Arthur Pendelton (Head of Recruitment)",
         "fixture": "Leicester City vs Manchester United - Premier League Matchday 14",
         "sections": [
             (
@@ -78,7 +78,7 @@ SCOUTING_REPORTS_DATA = [
         "team": "Arsenal",
         "opponent": "Tottenham Hotspur",
         "match_date": "2015-11-08",
-        "scout": "Gilles Grimandi (Chief European Scout)",
+        "scout": "Laurent Moreau (Chief European Scout)",
         "fixture": "Arsenal vs Tottenham Hotspur - Premier League Matchday 12",
         "sections": [
             (
@@ -104,7 +104,7 @@ SCOUTING_REPORTS_DATA = [
         "team": "Tottenham Hotspur",
         "opponent": "Liverpool",
         "match_date": "2015-10-17",
-        "scout": "Paul Mitchell (Head of Recruitment & Analysis)",
+        "scout": "Callum Mercer (Head of Recruitment & Analysis)",
         "fixture": "Tottenham Hotspur vs Liverpool - Premier League Matchday 9",
         "sections": [
             (
@@ -130,7 +130,7 @@ SCOUTING_REPORTS_DATA = [
         "team": "Chelsea",
         "opponent": "Liverpool",
         "match_date": "2015-10-31",
-        "scout": "Piet de Visser (Technical Advisor)",
+        "scout": "Hendrik Lindeman (Technical Advisor)",
         "fixture": "Chelsea vs Liverpool - Premier League Matchday 11",
         "sections": [
             (
@@ -156,7 +156,7 @@ SCOUTING_REPORTS_DATA = [
         "team": "Manchester City",
         "opponent": "Liverpool",
         "match_date": "2015-11-21",
-        "scout": "Txiki Begiristain (Director of Football)",
+        "scout": "Mateo Serrano (Director of Football)",
         "fixture": "Manchester City vs Liverpool - Premier League Matchday 13",
         "sections": [
             (

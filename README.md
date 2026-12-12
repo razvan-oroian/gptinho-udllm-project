@@ -53,9 +53,14 @@ GPTinho is an AI-powered tactical assistant tailored for football coaching staff
   - **Chelsea FC** (Mourinho midfield spacing, Matic/Fabregas pivot disconnect)
   - **Manchester City** (Pellegrini 2-4-4, Touré tracking transition vulnerabilities)
 - Recursive character text chunking (~1000 characters with natural paragraph breaks).
-- Ingested into local ChromaDB collection `tactical_scouting_reports` with strict metadata pre-filtering (`team`, `opponent`, `match_date`, `scout`).
+- Embedded locally using ChromaDB's default ONNX embedding model (**`all-MiniLM-L6-v2`**) and stored in local ChromaDB collection `tactical_scouting_reports` with strict metadata pre-filtering (`team`, `opponent`, `match_date`, `scout`).
 
-### 3. Golden Dataset (`data/golden_dataset/golden_dataset.jsonl`)
+### 3. Ingestion Data Validation (`src/data/data_validation.py`)
+- Automated pre-ingestion and post-ingestion validation across both pipelines:
+  - **StatsBomb JSON & SQLite**: schema checks, duplicate ID detection, match/event constraints, foreign key integrity (`PRAGMA foreign_key_check`), and non-empty table assertions.
+  - **Scouting PDFs & RAG Chunks**: extracted text completeness, required header metadata (`team`, `opponent`, `match_date`, `fixture`, `scout`), cross-checks against SQLite teams, and chunk metadata integrity.
+
+### 4. Golden Dataset (`data/golden_dataset/golden_dataset.jsonl`)
 - 20 verified ground-truth entries across three tiers:
   - **Purely Quantitative**: Text-to-SQL queries with 100% verified row matches against `gptinho.db`.
   - **Purely Qualitative**: Scout intelligence queries verified via ChromaDB semantic retrieval.
@@ -76,13 +81,23 @@ pip install -r requirements.txt
 python -m pytest tests/ -v
 ```
 
+### Validate Ingestion Pipelines (SQLite + Scouting PDFs + RAG Chunks)
+```bash
+python -m src.data.data_validation
+```
+
 ### Validate Golden Dataset
 ```bash
-python src/data/validate_golden_dataset.py
+python -m src.data.validate_golden_dataset
+```
+
+### Run StatsBomb ETL Pipeline
+```bash
+python -m src.data.statsbomb_loader
 ```
 
 ### Re-generate Scouting PDFs and Re-index Vector DB
 ```bash
-python src/data/scouting_generator.py
+python -m src.data.scouting_generator
 python -c "from src.rag import load_all_scouting_pdfs, chunk_all_reports, ScoutingVectorStore; vs = ScoutingVectorStore(); vs.reset(); vs.add_chunks(chunk_all_reports(load_all_scouting_pdfs()))"
 ```

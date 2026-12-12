@@ -8,6 +8,7 @@ from typing import Any
 
 import chromadb
 from chromadb.config import Settings
+from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
 from .chunker import TacticalChunk
 
@@ -20,10 +21,12 @@ class ScoutingVectorStore:
         self,
         persist_dir: Path | str = "data/chromadb",
         collection_name: str = "tactical_scouting_reports",
+        embedding_function: Any | None = None,
     ):
         self.persist_dir = Path(persist_dir)
         self.persist_dir.mkdir(parents=True, exist_ok=True)
         self.collection_name = collection_name
+        self.embedding_function = embedding_function or DefaultEmbeddingFunction()
 
         self.client = chromadb.PersistentClient(
             path=str(self.persist_dir),
@@ -31,7 +34,11 @@ class ScoutingVectorStore:
         )
         self.collection = self.client.get_or_create_collection(
             name=self.collection_name,
-            metadata={"description": "Tactical scouting notes and opposition analysis"},
+            embedding_function=self.embedding_function,
+            metadata={
+                "description": "Tactical scouting notes and opposition analysis",
+                "embedding_model": "all-MiniLM-L6-v2 (ChromaDB ONNX default)",
+            },
         )
 
     def add_chunks(self, chunks: list[TacticalChunk]) -> int:
@@ -85,4 +92,11 @@ class ScoutingVectorStore:
     def reset(self) -> None:
         """Clear the collection."""
         self.client.delete_collection(self.collection_name)
-        self.collection = self.client.get_or_create_collection(self.collection_name)
+        self.collection = self.client.get_or_create_collection(
+            name=self.collection_name,
+            embedding_function=self.embedding_function,
+            metadata={
+                "description": "Tactical scouting notes and opposition analysis",
+                "embedding_model": "all-MiniLM-L6-v2 (ChromaDB ONNX default)",
+            },
+        )
