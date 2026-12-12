@@ -15,7 +15,9 @@ from typing import Any
 
 from src.rag import ScoutingVectorStore
 
-DEFAULT_CHROMA_DIR = Path("data/chromadb")
+# Absolute path, so the tool works no matter which folder the MCP server is started from.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CHROMA_DIR = PROJECT_ROOT / "data" / "chromadb"
 DEFAULT_COLLECTION = "tactical_scouting_reports"
 DEFAULT_N_RESULTS = 3
 MAX_N_RESULTS = 10

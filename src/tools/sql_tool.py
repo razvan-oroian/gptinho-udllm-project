@@ -15,7 +15,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-DEFAULT_DB_PATH = Path("data/processed/gptinho.db")
+# Absolute path, so the tool works no matter which folder the MCP server is started from.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "processed" / "gptinho.db"
 DEFAULT_MAX_ROWS = 50
 DEFAULT_TIMEOUT_S = 10.0
 
