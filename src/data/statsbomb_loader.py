@@ -10,6 +10,12 @@ from typing import Any
 
 import requests
 
+from .data_validation import (
+    DataValidationError,
+    validate_raw_events,
+    validate_raw_matches,
+    validate_sqlite_database,
+)
 from .db_schema import get_db_connection, init_db
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -99,6 +105,7 @@ class StatsBombLoader:
         competition_id: int = 2,
         season_id: int = 27,
         match_limit: int | None = None,
+        validate: bool = True,
     ) -> dict[str, int]:
         """Full ETL pipeline: fetches matches, events, flattens records and writes to SQLite."""
         init_db(self.db_path)
@@ -107,6 +114,20 @@ class StatsBombLoader:
         matches_data = self.fetch_matches(competition_id, season_id)
         if match_limit:
             matches_data = matches_data[:match_limit]
+
+        if validate:
+            matches_data, match_val_report = validate_raw_matches(matches_data)
+            logger.info(
+                "Match validation: %d/%d valid (%d errors)",
+                match_val_report.records_valid,
+                match_val_report.records_checked,
+                len(match_val_report.errors),
+            )
+            if not match_val_report.is_valid and not matches_data:
+                conn.close()
+                raise DataValidationError(
+                    f"Raw match validation failed: {'; '.join(match_val_report.errors[:5])}"
+                )
 
         match_ids = [m["match_id"] for m in matches_data]
         self.download_all_events(match_ids)
@@ -163,6 +184,16 @@ class StatsBombLoader:
                 continue
             with open(event_file, encoding="utf-8") as f:
                 events = json.load(f)
+
+            if validate:
+                events, ev_report = validate_raw_events(events, mid)
+                if ev_report.errors:
+                    logger.warning(
+                        "Match %d event validation skipped %d invalid record(s): %s",
+                        mid,
+                        ev_report.records_invalid,
+                        "; ".join(ev_report.errors[:3]),
+                    )
 
             for e in events:
                 e_type = e.get("type", {}).get("name", "Unknown")
@@ -286,6 +317,20 @@ class StatsBombLoader:
                 )
 
         conn.close()
+
+        if validate:
+            db_report = validate_sqlite_database(self.db_path)
+            logger.info(
+                "Post-ingestion SQLite validation: valid=%s (checked=%d, warnings=%d)",
+                db_report.is_valid,
+                db_report.records_checked,
+                len(db_report.warnings),
+            )
+            if not db_report.is_valid:
+                raise DataValidationError(
+                    f"SQLite database validation failed: {'; '.join(db_report.errors[:5])}"
+                )
+
         logger.info("ETL completed successfully.")
         return {
             "teams": len(teams_dict),

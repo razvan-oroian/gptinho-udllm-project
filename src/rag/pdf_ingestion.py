@@ -85,7 +85,11 @@ def load_pdf_report(pdf_path: Path | str) -> ExtractedReport:
     )
 
 
-def load_all_scouting_pdfs(directory: Path | str = "data/raw/scouting_reports") -> list[ExtractedReport]:
+def load_all_scouting_pdfs(
+    directory: Path | str = "data/raw/scouting_reports",
+    validate: bool = True,
+    strict: bool = False,
+) -> list[ExtractedReport]:
     """Load all PDF scouting reports from directory."""
     dir_path = Path(directory)
     if not dir_path.exists():
@@ -99,6 +103,20 @@ def load_all_scouting_pdfs(directory: Path | str = "data/raw/scouting_reports") 
             reports.append(report)
         except Exception as exc:
             logger.error("Failed to parse PDF %s: %s", file_path, exc)
+
+    if validate and reports:
+        from src.data.data_validation import DataValidationError, validate_extracted_reports
+
+        _, val_report = validate_extracted_reports(reports)
+        for warning in val_report.warnings:
+            logger.warning("PDF validation warning: %s", warning)
+        if not val_report.is_valid:
+            for err in val_report.errors:
+                logger.error("PDF validation error: %s", err)
+            if strict:
+                raise DataValidationError(
+                    f"PDF ingestion validation failed: {'; '.join(val_report.errors[:5])}"
+                )
 
     logger.info("Successfully extracted %d PDF reports from %s", len(reports), dir_path)
     return reports
