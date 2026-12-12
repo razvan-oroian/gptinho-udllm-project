@@ -18,11 +18,15 @@ CATEGORICAL_COLUMNS = ["event_type", "play_pattern", "outcome", "pass_height", "
 
 COLUMN_NOTES = """\
 Notes:
+- Losing the ball (turnover) = event_type 'Dispossessed' or 'Miscontrol'.
+  'Ball Recovery' and 'Interception' mean WINNING the ball, not losing it.
+- events.position is the player's position in that match; midfielders: position LIKE '%Midfield%'.
 - events.under_pressure and events.counterpress are 0/1 flags.
 - events.location_x / location_y are pitch coordinates (x: 0-120 towards the opponent's goal, y: 0-80).
 - matches.match_date is a 'YYYY-MM-DD' string; events have no date, join matches on match_id to filter by date.
 - Team names are full names, e.g. 'Manchester City', 'Leicester City', 'Tottenham Hotspur'.
-- events.team_id is the team of the player performing the event."""
+- events.team_id is the team of the player performing the event: to count a team's events, filter
+  events.team_id (a team plays both home and away, so do not filter only home_team_id or away_team_id)."""
 
 
 @lru_cache(maxsize=4)
