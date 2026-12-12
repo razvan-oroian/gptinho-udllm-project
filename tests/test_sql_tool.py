@@ -137,3 +137,82 @@ def _team_count(db_path: Path) -> int:
         return conn.execute("SELECT COUNT(*) FROM teams").fetchone()[0]
     finally:
         conn.close()
+
+
+# --- Simulated matchday: no data from the future ----------------------------
+
+@pytest.fixture
+def season_db(tmp_path: Path) -> Path:
+    """Three matches on different dates, one event each."""
+    db_path = tmp_path / "season.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE matches (match_id INTEGER PRIMARY KEY, match_date TEXT);
+        INSERT INTO matches VALUES (1, '2015-10-17'), (2, '2015-10-31'), (3, '2015-11-08');
+        CREATE TABLE events (event_id TEXT PRIMARY KEY, match_id INTEGER, event_type TEXT);
+        INSERT INTO events VALUES ('a', 1, 'Pass'), ('b', 2, 'Shot'), ('c', 3, 'Shot');
+        """
+    )
+    conn.commit()
+    conn.close()
+    return db_path
+
+
+def test_without_date_all_matches_are_visible(season_db):
+    result = query_match_database("SELECT COUNT(*) AS n FROM matches", db_path=season_db)
+    assert result["rows"] == [{"n": 3}]
+
+
+def test_future_matches_are_hidden(season_db):
+    result = query_match_database(
+        "SELECT match_id FROM matches ORDER BY match_id", db_path=season_db, before_date="2015-11-01"
+    )
+    assert [r["match_id"] for r in result["rows"]] == [1, 2]
+
+
+def test_matchday_itself_is_hidden(season_db):
+    # Preparing for the match on 2015-10-31: that match has not been played yet.
+    result = query_match_database("SELECT COUNT(*) AS n FROM matches", db_path=season_db, before_date="2015-10-31")
+    assert result["rows"] == [{"n": 1}]
+
+
+def test_future_events_are_hidden_even_without_a_join(season_db):
+    # The model forgot to filter by date: the server still hides the event of match 3.
+    result = query_match_database(
+        "SELECT COUNT(*) AS shots FROM events WHERE event_type = 'Shot'", db_path=season_db, before_date="2015-11-01"
+    )
+    assert result["rows"] == [{"shots": 1}]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT COUNT(*) FROM main.matches",
+        'SELECT COUNT(*) FROM "main".events',
+        "SELECT COUNT(*) FROM [main] . matches",
+        "SELECT COUNT(*) FROM MAIN.matches",
+    ],
+)
+def test_bypassing_the_views_with_main_prefix_is_rejected(season_db, sql):
+    result = query_match_database(sql, db_path=season_db, before_date="2015-11-01")
+    assert "main." in result["error"]
+
+
+def test_column_named_like_main_is_not_rejected(season_db):
+    # Only the schema prefix is blocked, not every word containing "main".
+    result = query_match_database("SELECT 1 AS remains", db_path=season_db, before_date="2015-11-01")
+    assert result["rows"] == [{"remains": 1}]
+
+
+def test_invalid_date_returns_error(season_db):
+    result = query_match_database("SELECT 1", db_path=season_db, before_date="1 Nov 2015")
+    assert "Invalid simulated date" in result["error"]
+
+
+@pytest.mark.skipif(not DEFAULT_DB_PATH.exists(), reason="StatsBomb DB not generated")
+def test_real_db_only_107_matches_before_november():
+    result = query_match_database(
+        "SELECT COUNT(*) AS n, MAX(match_date) AS last FROM matches", before_date="2015-11-01"
+    )
+    assert result["rows"] == [{"n": 107, "last": "2015-10-31"}]

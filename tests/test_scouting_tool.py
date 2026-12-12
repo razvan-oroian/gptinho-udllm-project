@@ -90,3 +90,42 @@ def test_n_results_is_capped(tiny_chroma):
 def test_real_reports_liverpool_build_up():
     result = search_scouting_reports("how does the team build up when pressed high", "Liverpool", n_results=1)
     assert "bypass the midfield pivot" in result["results"][0]["text"]
+
+
+# --- Simulated matchday: no reports from the future -------------------------
+
+@pytest.fixture(scope="module")
+def dated_chroma(tmp_path_factory) -> str:
+    persist_dir = str(tmp_path_factory.mktemp("chroma_dated"))
+    store = ScoutingVectorStore(persist_dir=persist_dir, collection_name="test_dated")
+    store.add_chunks([
+        _chunk(0, "Arsenal", "Everton", "2015-10-24", "Arsenal press high after losing the ball."),
+        _chunk(1, "Arsenal", "Tottenham", "2015-11-08", "Arsenal sit deeper and counter against Tottenham."),
+    ])
+    return persist_dir
+
+
+def _dated_search(persist_dir, before_date, **kwargs):
+    return search_scouting_reports(
+        "how do they press", "Arsenal", persist_dir=persist_dir, collection_name="test_dated",
+        before_date=before_date, **kwargs,
+    )
+
+
+def test_reports_after_the_matchday_are_hidden(dated_chroma):
+    result = _dated_search(dated_chroma, "2015-11-01", n_results=5)
+    assert [r["match_date"] for r in result["results"]] == ["2015-10-24"]
+
+
+def test_all_reports_visible_later_in_the_season(dated_chroma):
+    result = _dated_search(dated_chroma, "2015-12-01", n_results=5)
+    assert len(result["results"]) == 2
+
+
+def test_error_when_every_report_is_in_the_future(dated_chroma):
+    result = _dated_search(dated_chroma, "2015-10-01")
+    assert "dated before 2015-10-01" in result["error"]
+
+
+def test_invalid_date_is_rejected(dated_chroma):
+    assert "Invalid simulated date" in _dated_search(dated_chroma, "yesterday")["error"]

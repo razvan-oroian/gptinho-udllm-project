@@ -5,7 +5,7 @@ import sqlite3
 import pytest
 from mcp import Client
 
-from src.mcp_server import server
+from src.mcp_server import build_server, server
 from src.tools.schema_tool import get_database_schema
 from src.tools.scouting_tool import DEFAULT_CHROMA_DIR
 from src.tools.sql_tool import DEFAULT_DB_PATH
@@ -23,10 +23,12 @@ def anyio_backend():
     return "asyncio"
 
 
-async def test_server_lists_the_three_tools():
+async def test_server_lists_its_tools():
     async with Client(server) as client:
         tools = {t.name: t for t in (await client.list_tools()).tools}
-    assert set(tools) == {"get_database_schema", "query_match_database", "search_scouting_reports"}
+    assert set(tools) == {
+        "get_matchday_context", "get_database_schema", "query_match_database", "search_scouting_reports"
+    }
     assert set(tools["query_match_database"].input_schema["required"]) == {"sql"}
     assert set(tools["search_scouting_reports"].input_schema["required"]) == {"query", "team"}
     assert all(t.description for t in tools.values()), "the model relies on tool descriptions"
@@ -90,3 +92,37 @@ def test_schema_lists_tables_and_categorical_values(tmp_path):
     assert "CREATE TABLE teams" in schema and "CREATE TABLE events" in schema
     assert "- event_type: 'Pass', 'Shot'" in schema  # most frequent value first
     assert "None" not in schema.split("Allowed values")[1].split("Notes")[0]
+
+
+async def test_matchday_context_is_fixed_at_startup():
+    async with Client(build_server("2015-11-01", "Liverpool")) as client:
+        result = await client.call_tool("get_matchday_context", {})
+    assert result.structured_content == {"simulated_date": "2015-11-01", "opponent": "Liverpool"}
+
+
+async def test_model_cannot_change_the_date():
+    async with Client(build_server("2015-11-01")) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+    for name in ("query_match_database", "search_scouting_reports"):
+        params = set(tools[name].input_schema["properties"])
+        assert not any("date" in p for p in params), f"{name} must not expose a date parameter"
+
+
+def test_invalid_startup_date_is_rejected():
+    with pytest.raises(ValueError):
+        build_server("not-a-date")
+
+
+@needs_db
+async def test_server_hides_future_matches():
+    async with Client(build_server("2015-11-01")) as client:
+        result = await client.call_tool("query_match_database", {"sql": "SELECT COUNT(*) AS n FROM matches"})
+    assert result.structured_content["rows"] == [{"n": 107}]
+
+
+@needs_chroma
+async def test_server_hides_future_scouting_reports():
+    # Arsenal's report is about the match of 2015-11-08.
+    async with Client(build_server("2015-11-01")) as client:
+        result = await client.call_tool("search_scouting_reports", {"query": "pressing", "team": "Arsenal"})
+    assert "dated before 2015-11-01" in result.structured_content["error"]
